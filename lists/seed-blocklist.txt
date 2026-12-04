@@ -1,0 +1,28 @@
+# Arianguard — liste de démarrage (fonctionne hors-ligne).
+# Remplacée/complétée automatiquement par les listes téléchargées.
+# Format : un domaine par ligne, ou syntaxe hosts / AdGuard.
+
+# --- DoubleClick / Google Ads ---
+doubleclick.net
+adservice.google.com
+pagead2.googlesyndication.com
+tpc.googlesyndication.com
+www.googleadservices.com
+
+# --- Réseaux sociaux / traqueurs connus ---
+graph.facebook.com
+connect.facebook.net
+analytics.twitter.com
+ads.twitter.com
+
+# --- Télémétrie ---
+telemetry.mozilla.org
+incoming.telemetry.mozilla.org
+
+# --- Exemple malware ---
+malware-test.example
+
+# --- Syntaxe AdGuard acceptée aussi ---
+||ads.example.com^
+||tracker.example.org^
+@@||important.example.net^

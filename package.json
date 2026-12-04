@@ -1,0 +1,22 @@
+{
+  "name": "arianguard",
+  "version": "1.0.0",
+  "description": "Serveur DNS filtrant auto-hébergeable : bloque pubs, traqueurs et malwares, avec dashboard d'administration sécurisé. Zéro dépendance externe.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test test/*.test.js",
+    "dev": "node --watch src/main.js",
+    "build:exe": "node scripts/build-exe.mjs",
+    "build:app": "node scripts/build-app.mjs",
+    "test:exe": "node scripts/test-exe.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
+  }
+}

@@ -1,0 +1,172 @@
+// Serveur DNS : écoute en UDP et TCP, applique le moteur de filtrage,
+// journalise les requêtes et relaie le reste vers l'amont.
+import dgram from 'node:dgram';
+import net from 'node:net';
+import { parseQuery, buildResponse, RCODE, QTYPE, aRecord, aaaaRecord, cnameRecord, DnsError } from './codec.js';
+import { DnsCache } from './cache.js';
+
+const QTYPE_ANY = 255;
+
+export class DnsServer {
+  constructor({ port, bind, engine, upstream, stats, settings, logger, cache, rateLimitPerSec = 100 }) {
+    this.port = port;
+    this.bind = bind;
+    this.engine = engine;
+    this.upstream = upstream;
+    this.stats = stats;
+    this.settings = settings; // fonction () => config dns courante
+    this.logger = logger;
+    this.cache = cache || new DnsCache({});
+    this.rateLimitPerSec = rateLimitPerSec; // 0 = désactivé (RRL simplifié anti-amplification)
+    this.buckets = new Map(); // ip -> { tokens, lastRefill }
+    this.udp = null;
+    this.tcp = null;
+    this.running = false;
+  }
+
+  /** Token bucket par client IP : limite le débit de réponses (anti-amplification). */
+  _allowRequest(ip) {
+    if (!this.rateLimitPerSec || this.rateLimitPerSec <= 0) return true;
+    const now = Date.now();
+    let b = this.buckets.get(ip);
+    if (!b) {
+      b = { tokens: this.rateLimitPerSec, lastRefill: now };
+      this.buckets.set(ip, b);
+      if (this.buckets.size > 10000) this.buckets.clear(); // borne mémoire
+    }
+    const elapsed = (now - b.lastRefill) / 1000;
+    b.tokens = Math.min(this.rateLimitPerSec, b.tokens + elapsed * this.rateLimitPerSec);
+    b.lastRefill = now;
+    if (b.tokens < 1) return false;
+    b.tokens -= 1;
+    return true;
+  }
+
+  async start() {
+    this.running = true;
+    await this._startUdp();
+    await this._startTcp();
+    this.logger.info('Serveur DNS démarré', { port: this.port, bind: this.bind, udp: true, tcp: true });
+  }
+
+  async stop() {
+    this.running = false;
+    for (const s of [this.udp, this.tcp]) {
+      await new Promise((resolve) => {
+        if (!s) return resolve();
+        try { s.close(() => resolve()); } catch { resolve(); }
+      });
+    }
+  }
+
+  _startUdp() {
+    return new Promise((resolve, reject) => {
+      const sock = dgram.createSocket('udp4');
+      sock.on('error', (err) => { this.logger.error('Erreur socket UDP', { err: err.message }); if (!this.running) reject(err); });
+      sock.on('message', (msg, rinfo) => {
+        this._handle(msg, rinfo.address, (resp) => {
+          if (resp && this.running) sock.send(resp, rinfo.port, rinfo.address);
+        }).catch((err) => this.logger.error('Erreur traitement requête UDP', { err: err.message }));
+      });
+      sock.bind(this.port, this.bind, () => resolve());
+      this.udp = sock;
+    });
+  }
+
+  _startTcp() {
+    return new Promise((resolve, reject) => {
+      const server = net.createServer((socket) => {
+        socket.on('error', () => socket.destroy());
+        let buffer = Buffer.alloc(0);
+        socket.on('data', (chunk) => {
+          buffer = Buffer.concat([buffer, chunk]);
+          while (buffer.length >= 2) {
+            const len = buffer.readUInt16BE(0);
+            if (buffer.length < 2 + len) break;
+            const msg = buffer.subarray(2, 2 + len);
+            buffer = buffer.subarray(2 + len);
+            this._handle(msg, socket.remoteAddress, (resp) => {
+              if (!resp || !socket.writable) return;
+              const out = Buffer.alloc(2 + resp.length);
+              out.writeUInt16BE(resp.length, 0);
+              resp.copy(out, 2);
+              socket.write(out);
+            }).catch((err) => this.logger.error('Erreur traitement requête TCP', { err: err.message }));
+          }
+        });
+      });
+      server.on('error', (err) => { this.logger.error('Erreur serveur TCP', { err: err.message }); if (!this.running) reject(err); });
+      server.listen(this.port, this.bind, () => resolve());
+      this.tcp = server;
+    });
+  }
+
+  /** Traite une requête DNS brute. `reply` reçoit la réponse à renvoyer. */
+  async _handle(raw, clientIp, reply) {
+    let query;
+    try {
+      query = parseQuery(raw);
+    } catch (err) {
+      if (err instanceof DnsError) {
+        const out = Buffer.alloc(12);
+        if (raw.length >= 2) out.writeUInt16BE(raw.readUInt16BE(0), 0);
+        out.writeUInt16BE((1 << 15) | (err.rcode & 0xf), 2);
+        return reply(out);
+      }
+      throw err;
+    }
+
+    if (!this._allowRequest(clientIp)) return; // rate-limit : on ne répond pas
+
+    const { name, qtype } = query.question;
+    const cfg = this.settings();
+    const decision = cfg.filteringEnabled
+      ? this.engine.evaluate(name, qtype, clientIp)
+      : { action: 'allow' };
+
+    let response;
+    let cacheable = false;
+    if (decision.action === 'block') {
+      response = this._blockResponse(query, cfg.blockResponse);
+    } else if (decision.action === 'safesearch') {
+      response = buildResponse(query, {
+        answers: [{ name, type: QTYPE.CNAME, ttl: cfg.cacheTtlOverrideSec, data: cnameRecord(decision.target) }],
+      });
+    } else if (qtype === QTYPE_ANY) {
+      // RFC 8482 : réponse minimale aux requêtes ANY (anti-amplification)
+      response = buildResponse(query, { rcode: RCODE.NOERROR, answers: [] });
+    } else {
+      // Cache DNS (TTL respecté) avant de solliciter l'amont
+      const key = DnsCache.key(query);
+      const cached = this.cache.get(key);
+      if (cached) {
+        response = Buffer.from(cached);
+        response.writeUInt16BE(query.id, 0); // réécrit l'ID pour la requête courante
+      } else {
+        const resp = await this.upstream.resolve(raw);
+        const rcode = resp.length >= 4 ? resp.readUInt16BE(2) & 0xf : RCODE.SERVFAIL;
+        this.cache.put(key, resp, rcode);
+        response = resp;
+        cacheable = true;
+      }
+    }
+
+    this.stats.record({ client: clientIp, domain: name, qtype: query.question.qtypeName, action: decision.action, reason: decision.reason || null, cached: !cacheable && decision.action === 'allow' && qtype !== QTYPE_ANY });
+    reply(response);
+  }
+
+  _blockResponse(query, mode) {
+    const { name, qtype } = query.question;
+    if (mode === 'refused') return buildResponse(query, { rcode: RCODE.REFUSED });
+    if (mode === 'zero') {
+      if (qtype === QTYPE.A) {
+        return buildResponse(query, { answers: [{ name, type: QTYPE.A, ttl: 60, data: aRecord('0.0.0.0') }] });
+      }
+      if (qtype === QTYPE.AAAA) {
+        return buildResponse(query, { answers: [{ name, type: QTYPE.AAAA, ttl: 60, data: aaaaRecord('::') }] });
+      }
+      return buildResponse(query, { rcode: RCODE.NXDOMAIN });
+    }
+    return buildResponse(query, { rcode: RCODE.NXDOMAIN }); // "nxdomain" par défaut
+  }
+}

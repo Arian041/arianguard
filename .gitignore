@@ -1,0 +1,16 @@
+node_modules/
+dist/
+app/dist/
+app/node_modules/
+app/src/
+data/
+data-smoke/
+data-bench/
+data-exe-test/
+data-app-test/
+config/config.json
+config/smoke.json
+config/bench.json
+*.log
+.payloads/
+app/release/

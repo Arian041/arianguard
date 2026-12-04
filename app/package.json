@@ -1,0 +1,34 @@
+{
+  "name": "arianguard-app",
+  "version": "1.0.0",
+  "description": "Arianguard — application Windows avec dashboard intégré (Electron)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win dir"
+  },
+  "build": {
+    "appId": "com.arianguard.app",
+    "productName": "Arianguard",
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "artifactName": "${productName}-${version}-windows.${ext}"
+    },
+    "files": [
+      "main.cjs",
+      "icon.png",
+      "src/**/*"
+    ],
+    "asar": true,
+    "directories": {
+      "output": "release"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.2.0",
+    "electron-builder": "^26.0.0"
+  },
+  "type": "module"
+}

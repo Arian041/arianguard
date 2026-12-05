@@ -51,6 +51,26 @@ async function main() {
   const url = `http://127.0.0.1:${process.env.ARIANGUARD_WEB_PORT || 3000}/`;
 
   app.whenReady().then(async () => {
+    // Fenêtre créée IMMÉDIATEMENT avec un écran d'attente, pour toujours
+    // donner un retour visuel même si le démarrage du cœur est long.
+    mainWindow = new BrowserWindow({
+      width: 1180,
+      height: 820,
+      minWidth: 900,
+      minHeight: 600,
+      title: 'Arianguard — démarrage…',
+      icon: path.join(__dirname, 'icon.png'),
+      autoHideMenuBar: true,
+      backgroundColor: '#0f141b',
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(
+      '<body style="background:#0f141b;color:#e6edf3;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><div style="font-size:48px">🛡️</div><h1>Arianguard démarre…</h1><p style="color:#8b98a9">Chargement des listes de filtrage, merci de patienter.</p></div></body>'
+    ));
+
     // Démarre le cœur UNE FOIS l'app prête : la boîte d'erreur pourra s'afficher
     try {
       core = await startArianguard();
@@ -62,21 +82,7 @@ async function main() {
       return;
     }
     core.logger.info('Application Electron prête', { url, version: VERSION });
-
-    mainWindow = new BrowserWindow({
-      width: 1180,
-      height: 820,
-      minWidth: 900,
-      minHeight: 600,
-      title: 'Arianguard',
-      icon: path.join(__dirname, 'icon.png'),
-      autoHideMenuBar: true,
-      backgroundColor: '#0f141b',
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-      },
-    });
+    mainWindow.setTitle('Arianguard');
     mainWindow.loadURL(`http://127.0.0.1:${core.config.web.port}/`);
     mainWindow.webContents.setWindowOpenHandler(({ url: u }) => {
       shell.openExternal(u);

@@ -48,19 +48,21 @@ async function main() {
   const corePath = path.join(__dirname, 'src/core.js');
   const { startArianguard, VERSION } = await import('file://' + corePath.replace(/\\/g, '/'));
 
-  try {
-    core = await startArianguard();
-  } catch (err) {
-    dialog.showErrorBox('Arianguard — erreur de démarrage',
-      `Impossible de démarrer le serveur DNS :\n\n${err.message}\n\nVérifiez que le port ${process.env.ARIANGUARD_DNS_PORT || 53} est libre et que l'application est lancée en administrateur.`);
-    app.quit();
-    return;
-  }
+  const url = `http://127.0.0.1:${process.env.ARIANGUARD_WEB_PORT || 3000}/`;
 
-  const url = `http://127.0.0.1:${core.config.web.port}/`;
-  core.logger.info('Application Electron prête', { url, version: VERSION });
+  app.whenReady().then(async () => {
+    // Démarre le cœur UNE FOIS l'app prête : la boîte d'erreur pourra s'afficher
+    try {
+      core = await startArianguard();
+    } catch (err) {
+      console.error('[Arianguard] Erreur de démarrage :', err);
+      dialog.showErrorBox('Arianguard — erreur de démarrage',
+        `Impossible de démarrer le serveur DNS :\n\n${err.message}\n\nVérifiez que le port ${process.env.ARIANGUARD_DNS_PORT || 53} est libre et que l'application est lancée EN ADMINISTRATEUR (clic droit → Exécuter en tant qu'administrateur).`);
+      app.quit();
+      return;
+    }
+    core.logger.info('Application Electron prête', { url, version: VERSION });
 
-  app.whenReady().then(() => {
     mainWindow = new BrowserWindow({
       width: 1180,
       height: 820,
@@ -75,7 +77,7 @@ async function main() {
         nodeIntegration: false,
       },
     });
-    mainWindow.loadURL(url);
+    mainWindow.loadURL(`http://127.0.0.1:${core.config.web.port}/`);
     mainWindow.webContents.setWindowOpenHandler(({ url: u }) => {
       shell.openExternal(u);
       return { action: 'deny' };

@@ -62,19 +62,24 @@ export class DnsServer {
   _startUdp() {
     return new Promise((resolve, reject) => {
       const sock = dgram.createSocket('udp4');
-      sock.on('error', (err) => { this.logger.error('Erreur socket UDP', { err: err.message }); if (!this.running) reject(err); });
+      let bound = false;
+      sock.on('error', (err) => {
+        if (!bound) reject(err); // bind échoué (port pris, droits insuffisants…)
+        else this.logger.error('Erreur socket UDP', { err: err.message });
+      });
       sock.on('message', (msg, rinfo) => {
         this._handle(msg, rinfo.address, (resp) => {
           if (resp && this.running) sock.send(resp, rinfo.port, rinfo.address);
         }).catch((err) => this.logger.error('Erreur traitement requête UDP', { err: err.message }));
       });
-      sock.bind(this.port, this.bind, () => resolve());
+      sock.bind(this.port, this.bind, () => { bound = true; resolve(); });
       this.udp = sock;
     });
   }
 
   _startTcp() {
     return new Promise((resolve, reject) => {
+      let bound = false;
       const server = net.createServer((socket) => {
         socket.on('error', () => socket.destroy());
         let buffer = Buffer.alloc(0);
@@ -95,8 +100,11 @@ export class DnsServer {
           }
         });
       });
-      server.on('error', (err) => { this.logger.error('Erreur serveur TCP', { err: err.message }); if (!this.running) reject(err); });
-      server.listen(this.port, this.bind, () => resolve());
+      server.on('error', (err) => {
+        if (!bound) reject(err);
+        else this.logger.error('Erreur serveur TCP', { err: err.message });
+      });
+      server.listen(this.port, this.bind, () => { bound = true; resolve(); });
       this.tcp = server;
     });
   }

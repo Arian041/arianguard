@@ -1,4 +1,4 @@
-# 🛡️ Arianguard v1.0.1
+# 🛡️ Arianguard v1.0.2
 
 Serveur **DNS filtrant auto-hébergé** (style AdGuard Home / Pi-hole) — bloque pubs, traqueurs et malware au niveau DNS, pour tout le réseau. **100 % Node.js, zéro dépendance externe.**
 
@@ -6,8 +6,8 @@ Serveur **DNS filtrant auto-hébergé** (style AdGuard Home / Pi-hole) — bloqu
 
 | Asset | Contenu | Taille |
 |---|---|---|
-| `Arianguard-1.0.1-windows-x64-app.zip` | **Application avec fenêtre** (Electron) : serveur DNS + dashboard intégré + icône barre des tâches | ~130 Mo |
-| `Arianguard-1.0.1-windows-x64-console.zip` | `.exe` console autonome (Node SEA), plus léger | ~33 Mo |
+| `Arianguard-1.0.2-windows-x64-app.zip` | **Application avec fenêtre** (Electron) : serveur DNS + dashboard intégré + icône barre des tâches | ~130 Mo |
+| `Arianguard-1.0.2-windows-x64-console.zip` | `.exe` console autonome (Node SEA), plus léger | ~33 Mo |
 
 ## ▶️ Installation (autre PC)
 
@@ -24,9 +24,9 @@ Serveur **DNS filtrant auto-hébergé** (style AdGuard Home / Pi-hole) — bloqu
 - Statistiques temps réel : requêtes, taux de blocage, top domaines/clients, journal
 - Mises à jour des listes automatiques (ETag/304)
 
-## 🐛 Correctif v1.0.1
+## 🐛 Correctif v1.0.2
 
-Fix du lancement silencieux de l'application Electron sans droits administrateur : la boîte d'erreur s'affiche désormais correctement.
+Fix : la fenêtre « Démarrage… » s'affiche immédiatement (plus d'écran noir au premier lancement) + boîte d'erreur claire si pas admin.
 
 ## 🧪 Qualité
 

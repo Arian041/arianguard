@@ -1,4 +1,4 @@
-# 🛡️ Arianguard
+# Arianguard
 
 Serveur **DNS filtrant auto-hébergeable**, dans l'esprit d'AdGuard Home / Pi-hole :
 il bloque pubs, traqueurs et domaines malveillants **avant même qu'ils n'atteignent
@@ -20,7 +20,7 @@ Surface d'attaque minimale, audit facile.
 | Confidentialité | Journal optionnel, anonymisation des IP (dernier octet masqué), rétention configurable — **les données restent chez vous** |
 | Sécurité | Mot de passe haché en **scrypt**, sessions à jetons (stockés hachés), cookie `HttpOnly`/`SameSite=Strict`, **CSRF** sur chaque mutation, rate-limiting des connexions, en-têtes de sécurité (CSP, nosniff, DENY…), HTTPS optionnel, bind `127.0.0.1` par défaut |
 
-## 🖥️ Application Windows avec fenêtre (Electron)
+## Application Windows avec fenêtre (Electron)
 
 L'application embarque le serveur DNS **et** le dashboard dans une fenêtre native,
 avec icône dans la barre des tâches (clic = rouvrir, menu = quitter proprement) :
@@ -39,7 +39,7 @@ npm run build:app      # génère app/dist/win-unpacked/Arianguard.exe (~210 Mo)
 > Plus lourd qu'un simple .exe (~210 Mo car Chromium est embarqué). Alternative
 > ultra-légère (~5 Mo) : packager avec **Tauri** (nécessite la chaîne Rust).
 
-## 🪟 Exécutable Windows (.exe autonome, mode console)
+## Exécutable Windows (.exe autonome, mode console)
 
 Un seul fichier `arianguard.exe` embarque tout (runtime Node + appli + dashboard) :
 
@@ -156,23 +156,23 @@ Décision locale (blocage) : **~15 600 req/s** mesuré en UDP pipeliné sur une 
 
 ```
 src/
-├── main.js               point d'entrée, config, planification
-├── dns/
-│   ├── codec.js          encode/décode de paquets DNS (RFC 1035)
-│   ├── upstream.js       relais UDP vers 1.1.1.1 & co (timeout + bascule)
-│   └── server.js         serveurs UDP + TCP, décision de filtrage
-├── filter/
-│   ├── lists.js          parseurs de listes + téléchargement/màj
-│   ├── engine.js         moteur de décision (allow/block/safesearch)
-│   └── safesearch.js     table CNAME SafeSearch
-├── web/
-│   ├── http.js           mini-routeur, statiques sûrs, en-têtes de sécurité
-│   ├── api.js            API JSON (auth + CSRF requis)
-│   ├── server.js         HTTP/HTTPS
-│   └── public/           dashboard (SPA vanilla : aucun build)
-├── auth.js               scrypt, sessions, CSRF, rate-limiting
-├── stats.js              compteurs + journal de requêtes
-└── store.js              persistance JSON atomique
+main.js               point d'entrée, config, planification
+dns/
+codec.js          encode/décode de paquets DNS (RFC 1035)
+upstream.js       relais UDP vers 1.1.1.1 & co (timeout + bascule)
+server.js         serveurs UDP + TCP, décision de filtrage
+filter/
+lists.js          parseurs de listes + téléchargement/màj
+engine.js         moteur de décision (allow/block/safesearch)
+safesearch.js     table CNAME SafeSearch
+web/
+http.js           mini-routeur, statiques sûrs, en-têtes de sécurité
+api.js            API JSON (auth + CSRF requis)
+server.js         HTTP/HTTPS
+public/           dashboard (SPA vanilla : aucun build)
+auth.js               scrypt, sessions, CSRF, rate-limiting
+stats.js              compteurs + journal de requêtes
+store.js              persistance JSON atomique
 ```
 
 ## Notes de sécurité

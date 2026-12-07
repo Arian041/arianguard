@@ -44,7 +44,7 @@ function renderLogin() {
   app.innerHTML = `
     <div class="login-wrap">
       <form class="login-card" id="login-form">
-        <h1>🛡️ Arianguard</h1>
+        <h1>Arianguard</h1>
         <p>DNS filtrant auto-hébergé — accès administration</p>
         <label for="pwd">Mot de passe</label>
         <input type="password" id="pwd" autocomplete="current-password" required autofocus>
@@ -75,7 +75,7 @@ function renderLogin() {
 function renderShell() {
   app.innerHTML = `
     <header class="topbar">
-      <div class="logo">🛡️ Arian<span>guard</span></div>
+      <div class="logo"><svg viewBox="0 0 24 24" width="20" height="20" style="vertical-align:-3px" fill="currentColor" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Arian<span>guard</span></div>
       <div class="spacer"></div>
       <button class="btn secondary small" id="refresh">↻ Actualiser</button>
       <button class="btn secondary small" id="logout">Déconnexion</button>
@@ -206,7 +206,7 @@ async function viewFilters(el) {
         <td class="muted">${l.updatedAt ? esc(new Date(l.updatedAt).toLocaleString('fr-FR')) : '—'}</td>
         <td>${l.error ? `<span class="badge block">${esc(l.error)}</span>` : (l.enabled ? '<span class="badge allow">active</span>' : '<span class="badge block">désactivée</span>')}</td>
       </tr>`).join('')}</table>
-      <div style="margin-top:.75rem"><button class="btn" id="update-lists">⬇ Mettre à jour les listes</button> <span id="update-msg" class="muted"></span></div>
+      <div style="margin-top:.75rem"><button class="btn" id="update-lists">Mettre à jour les listes</button> <span id="update-msg" class="muted"></span></div>
     </div>
     <div class="panel">
       <h2>Règles personnalisées</h2>
@@ -225,7 +225,7 @@ async function viewFilters(el) {
     document.getElementById('update-msg').textContent = 'Téléchargement…';
     try {
       const res = await api('/api/lists/update', { method: 'POST', body: {} });
-      document.getElementById('update-msg').textContent = res.results.map((r) => r.ok ? `✔ ${r.name}` : `✘ ${r.name}`).join(' — ');
+      document.getElementById('update-msg').textContent = res.results.map((r) => r.ok ? `OK — ${r.name}` : `ÉCHEC — ${r.name}`).join(' — ');
     } catch (err) { document.getElementById('update-msg').textContent = err.message; }
     e.target.disabled = false;
   });
@@ -328,7 +328,7 @@ async function viewSettings(el) {
         upstreams: document.getElementById('s-upstreams').value.split(',').map((s) => s.trim()).filter(Boolean),
         safeSearch: document.getElementById('s-safesearch').checked,
       } } });
-      document.getElementById('save-msg').textContent = 'Enregistré ✔';
+      document.getElementById('save-msg').textContent = 'Enregistré';
     } catch (err) { alert(err.message); }
   });
   document.getElementById('save-privacy').addEventListener('click', async () => {
@@ -337,13 +337,13 @@ async function viewSettings(el) {
         logQueries: document.getElementById('p-log').checked,
         anonymizeLastOctet: document.getElementById('p-anon').checked,
       } } });
-      alert('Enregistré ✔');
+      alert('Enregistré');
     } catch (err) { alert(err.message); }
   });
   document.getElementById('change-pwd').addEventListener('click', async () => {
     try {
       await api('/api/password', { method: 'POST', body: { newPassword: document.getElementById('new-pwd').value } });
-      alert('Mot de passe changé ✔ (les autres sessions sont révoquées)');
+      alert('Mot de passe changé (les autres sessions sont révoquées)');
     } catch (err) { alert(err.message); }
   });
 }

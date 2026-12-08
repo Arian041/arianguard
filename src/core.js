@@ -73,6 +73,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
   const store = new Store(path.join(config.dataDir, 'data.json'), {
     customBlocked: [],
     customAllowed: [],
+    customRewrites: [],
     clients: [],
     privacy: { logQueries: config.privacy.logQueries, anonymizeLastOctet: config.privacy.anonymizeLastOctet },
   });
@@ -104,6 +105,8 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
     const d = store.get();
     engine.setCustomRules({ blocked: d.customBlocked || [], allowed: d.customAllowed || [] });
     engine.setClients(d.clients || []);
+    engine.setRewrites(d.customRewrites || []);
+    engine.setBlockedServices(config.dns.blockedServices || []);
     logger.info('Filtres rechargés', engine.counts());
   }
 
@@ -160,6 +163,11 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
         if (patch.dns.rateLimitPerSec != null) {
           config.dns.rateLimitPerSec = Math.max(0, Number(patch.dns.rateLimitPerSec) || 0);
           dnsServer.rateLimitPerSec = config.dns.rateLimitPerSec;
+        }
+        if (patch.dns.blockIp) config.dns.blockIp = String(patch.dns.blockIp);
+        if (Array.isArray(patch.dns.blockedServices)) {
+          config.dns.blockedServices = patch.dns.blockedServices;
+          engine.setBlockedServices(config.dns.blockedServices);
         }
       }
       if (patch.privacy) {

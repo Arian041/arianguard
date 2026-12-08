@@ -50,7 +50,15 @@ export function buildApi(router, ctx) {
     ['GET', '/api/lists', async () => new ctx.Response().json({ lists: listManager.status() })],
     ['GET', '/api/rules', async () => {
       const d = store.get();
-      return new ctx.Response().json({ blocked: d.customBlocked, allowed: d.customAllowed, clients: d.clients });
+      return new ctx.Response().json({
+        blocked: d.customBlocked, allowed: d.customAllowed, clients: d.clients,
+        rewrites: d.customRewrites || [],
+        blockedServices: config.dns.blockedServices || [],
+      });
+    }],
+    ['GET', '/api/services', async () => {
+      const { SERVICES } = await import('../filter/services.js');
+      return new ctx.Response().json({ services: Object.keys(SERVICES) });
     }],
     ['GET', '/api/settings', async () => new ctx.Response().json(publicSettings(config, store))],
     ['GET', '/api/status', async () => new ctx.Response().json({
@@ -114,6 +122,31 @@ export function buildApi(router, ctx) {
     return new ctx.Response().json({ ok: true });
   });
 
+  router.post('/api/rewrites', async (req) => {
+    const denied = guard(req); if (denied) return denied;
+    const body = await req.json();
+    if (!body.domain || !body.value || !['A', 'AAAA', 'CNAME', 'TXT'].includes(String(body.type || 'A').toUpperCase())) {
+      return new ctx.Response().json({ error: 'Champs requis: domain, type (A|AAAA|CNAME|TXT), value' }, 400);
+    }
+    const d = store.get();
+    const rw = { id: randomBytes(6).toString('hex'), domain: String(body.domain).trim(), type: String(body.type).toUpperCase(), value: String(body.value).trim(), createdAt: new Date().toISOString() };
+    d.customRewrites = [...(d.customRewrites || []), rw];
+    store.set(d);
+    refreshFilters();
+    return new ctx.Response().json({ ok: true, rewrite: rw });
+  });
+
+  router.delete('/api/rewrites/:id', async (req, _ctx, params) => {
+    const denied = guard(req); if (denied) return denied;
+    const d = store.get();
+    const before = (d.customRewrites || []).length;
+    d.customRewrites = (d.customRewrites || []).filter((r) => r.id !== params.id);
+    store.set(d);
+    refreshFilters();
+    if (before === d.customRewrites.length) return new ctx.Response().json({ error: 'Rewrite introuvable' }, 404);
+    return new ctx.Response().json({ ok: true });
+  });
+
   router.post('/api/clients', async (req) => {
     const denied = guard(req); if (denied) return denied;
     const body = await req.json();
@@ -171,6 +204,8 @@ function publicSettings(config, store) {
       safeSearch: config.dns.safeSearch,
       cacheMaxEntries: config.dns.cacheMaxEntries,
       rateLimitPerSec: config.dns.rateLimitPerSec,
+      blockIp: config.dns.blockIp,
+      blockedServices: config.dns.blockedServices,
     },
     privacy: {
       logQueries: d.privacy?.logQueries ?? config.privacy.logQueries,

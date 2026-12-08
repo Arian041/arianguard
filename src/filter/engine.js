@@ -6,6 +6,9 @@
 //   4. SafeSearch
 //   5. Allow
 
+import { compileRewrites } from './rewrites.js';
+import { serviceMatch } from './services.js';
+
 const WILDCARD_PREFIX = '*.';
 
 export class FilterEngine {
@@ -14,7 +17,17 @@ export class FilterEngine {
     this.listAllowed = new Set();
     this.customBlocked = []; // { id, pattern, regex? }
     this.customAllowed = [];
-    this.clients = new Map(); // ip -> { name, blocked:[], allowed:[] }
+    this.clients = new Map(); // ip -> { name, blocked:[], allowed:[], services:[] }
+    this.rewrites = compileRewrites([]);
+    this.blockedServices = []; // noms de services activés globalement
+  }
+
+  setRewrites(list) {
+    this.rewrites = compileRewrites(list);
+  }
+
+  setBlockedServices(services) {
+    this.blockedServices = Array.isArray(services) ? services : [];
   }
 
   setLists({ blocked, allowed }) {
@@ -32,6 +45,7 @@ export class FilterEngine {
       name: c.name || c.ip,
       blocked: compileRules(c.blocked || []),
       allowed: compileRules(c.allowed || []),
+      services: Array.isArray(c.services) ? c.services : [],
     }]));
   }
 
@@ -42,11 +56,23 @@ export class FilterEngine {
     const client = this.clients.get(clientIp);
     if (client) {
       if (client.allowed.some((r) => r(d))) return { action: 'allow', reason: `allowlist client (${client.name})` };
+    }
+
+    // DNS rewrites (prioritaires sur le filtrage, comme les entrées hosts)
+    const rw = this.rewrites.match(d);
+    if (rw) return { action: 'rewrite', answer: rw, reason: 'DNS rewrite' };
+
+    if (client) {
       if (client.blocked.some((r) => r(d))) return { action: 'block', reason: `blocklist client (${client.name})` };
+      const svc = serviceMatch(d, client.services);
+      if (svc) return { action: 'block', reason: `service bloqué (${svc}) pour ce client` };
     }
 
     if (this.customAllowed.some((r) => r(d))) return { action: 'allow', reason: 'allowlist personnalisée' };
     if (this.customBlocked.some((r) => r(d))) return { action: 'block', reason: 'blocklist personnalisée' };
+
+    const svc = serviceMatch(d, this.blockedServices);
+    if (svc) return { action: 'block', reason: `service bloqué (${svc})` };
 
     if (matchesSet(this.listAllowed, d)) return { action: 'allow', reason: 'allowlist des listes' };
     if (matchesSet(this.listBlocked, d)) return { action: 'block', reason: 'liste de blocage' };
@@ -70,6 +96,8 @@ export class FilterEngine {
       customBlocked: this.customBlocked.length,
       customAllowed: this.customAllowed.length,
       clients: this.clients.size,
+      rewrites: (this.rewrites?.match ? 'actifs' : 0),
+      blockedServices: this.blockedServices,
     };
   }
 }

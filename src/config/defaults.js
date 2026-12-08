@@ -15,6 +15,8 @@ export default {
     cacheMinTtlSec: 0,
     cacheMaxTtlSec: 86400,
     rateLimitPerSec: 100,
+    blockIp: '0.0.0.0',
+    blockedServices: [],
   },
   web: {
     port: 3000,

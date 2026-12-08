@@ -135,7 +135,9 @@ export class DnsServer {
     let response;
     let cacheable = false;
     if (decision.action === 'block') {
-      response = this._blockResponse(query, cfg.blockResponse);
+      response = this._blockResponse(query, cfg.blockResponse, cfg.blockIp);
+    } else if (decision.action === 'rewrite') {
+      response = this._rewriteResponse(query, decision.answer, cfg.cacheTtlOverrideSec);
     } else if (decision.action === 'safesearch') {
       response = buildResponse(query, {
         answers: [{ name, type: QTYPE.CNAME, ttl: cfg.cacheTtlOverrideSec, data: cnameRecord(decision.target) }],
@@ -151,11 +153,24 @@ export class DnsServer {
         response = Buffer.from(cached);
         response.writeUInt16BE(query.id, 0); // réécrit l'ID pour la requête courante
       } else {
-        const resp = await this.upstream.resolve(raw);
-        const rcode = resp.length >= 4 ? resp.readUInt16BE(2) & 0xf : RCODE.SERVFAIL;
-        this.cache.put(key, resp, rcode);
-        response = resp;
-        cacheable = true;
+        try {
+          const resp = await this.upstream.resolve(raw);
+          const rcode = resp.length >= 4 ? resp.readUInt16BE(2) & 0xf : RCODE.SERVFAIL;
+          this.cache.put(key, resp, rcode);
+          response = resp;
+          cacheable = true;
+        } catch (err) {
+          // Serve-stale : si tous les upstreams sont down, sert la dernière
+          // réponse connue (même expirée) plutôt que SERVFAIL.
+          const stale = this.cache.getStale(key);
+          if (stale) {
+            response = Buffer.from(stale);
+            response.writeUInt16BE(query.id, 0);
+            this.logger.warn('Amont indisponible, réponse servie depuis le cache (stale)', { domain: name });
+          } else {
+            response = buildResponse(query, { rcode: RCODE.SERVFAIL });
+          }
+        }
       }
     }
 
@@ -163,18 +178,37 @@ export class DnsServer {
     reply(response);
   }
 
-  _blockResponse(query, mode) {
+  _blockResponse(query, mode, blockIp) {
     const { name, qtype } = query.question;
     if (mode === 'refused') return buildResponse(query, { rcode: RCODE.REFUSED });
     if (mode === 'zero') {
+      const ip = blockIp || '0.0.0.0';
       if (qtype === QTYPE.A) {
-        return buildResponse(query, { answers: [{ name, type: QTYPE.A, ttl: 60, data: aRecord('0.0.0.0') }] });
+        return buildResponse(query, { answers: [{ name, type: QTYPE.A, ttl: 60, data: aRecord(ip) }] });
       }
       if (qtype === QTYPE.AAAA) {
-        return buildResponse(query, { answers: [{ name, type: QTYPE.AAAA, ttl: 60, data: aaaaRecord('::') }] });
+        return buildResponse(query, { answers: [{ name, type: QTYPE.AAAA, ttl: 60, data: aaaaRecord(ip.includes(':') ? ip : '::') }] });
       }
       return buildResponse(query, { rcode: RCODE.NXDOMAIN });
     }
     return buildResponse(query, { rcode: RCODE.NXDOMAIN }); // "nxdomain" par défaut
+  }
+
+  /** Construit la réponse d'un DNS rewrite (A / AAAA / CNAME / TXT). */
+  _rewriteResponse(query, answer, ttl) {
+    const { name, qtype } = query.question;
+    const mk = (type, data) => ({ name, type, ttl, data });
+    switch (answer.type) {
+      case 'A':
+        return buildResponse(query, { answers: [mk(QTYPE.A, aRecord(answer.value))] });
+      case 'AAAA':
+        return buildResponse(query, { answers: [mk(QTYPE.AAAA, aaaaRecord(answer.value))] });
+      case 'CNAME':
+        return buildResponse(query, { answers: [mk(QTYPE.CNAME, cnameRecord(answer.value))] });
+      case 'TXT':
+        return buildResponse(query, { answers: [mk(QTYPE.TXT, Buffer.from(answer.value, 'utf8'))] });
+      default:
+        return buildResponse(query, { rcode: RCODE.NXDOMAIN });
+    }
   }
 }

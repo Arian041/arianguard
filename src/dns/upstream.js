@@ -26,7 +26,13 @@ export class UpstreamResolver {
     randomizeNameCase(outgoing, 12, query.questionEnd);
 
     const errors = [];
-    for (const upstream of this.upstreams) {
+    // Trie les upstreams par latence (les plus rapides d'abord), comme AdGuard Home
+    const ordered = [...this.upstreams].sort((a, b) => {
+      const la = this.health.get(a)?.lastLatencyMs ?? Infinity;
+      const lb = this.health.get(b)?.lastLatencyMs ?? Infinity;
+      return la - lb;
+    });
+    for (const upstream of ordered) {
       try {
         const started = performance.now();
         const resp = await this._queryUpstream(upstream, query, outgoing);

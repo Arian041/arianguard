@@ -195,8 +195,30 @@ function renderQueriesRows(el, queries) {
 }
 
 async function viewFilters(el) {
-  const [rules, lists] = await Promise.all([api('/api/rules'), api('/api/lists')]);
+  const [rules, lists, services] = await Promise.all([api('/api/rules'), api('/api/lists'), api('/api/services')]);
+  const activeServices = rules.blockedServices || [];
   el.innerHTML = `
+    <div class="panel">
+      <h2>Services bloqués (style AdGuard Home)</h2>
+      <p class="muted">Bloque d'un coup les domaines de services connus (YouTube, réseaux sociaux, streaming…).</p>
+      <div style="display:flex;flex-wrap:wrap;gap:.5rem 1.25rem">
+        ${services.services.map((s) => `<label class="toggle" style="flex:0 0 auto"><input type="checkbox" class="svc" data-svc="${s}" ${activeServices.includes(s) ? 'checked' : ''}> ${s}</label>`).join('')}
+      </div>
+      <div style="margin-top:.75rem"><button class="btn" id="save-services">Enregistrer</button> <span id="svc-msg" class="ok-text"></span></div>
+    </div>
+    <div class="panel">
+      <h2>DNS rewrites (réponses fixes A/AAAA/CNAME/TXT)</h2>
+      <div class="row">
+        <div><label>Domaine</label><input type="text" id="rw-domain" placeholder="nas.local"></div>
+        <div style="flex:0"><select id="rw-type" style="width:auto"><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option></select></div>
+        <div><label>Valeur</label><input type="text" id="rw-value" placeholder="192.168.1.20"></div>
+        <div style="flex:0"><button class="btn" id="add-rw">Ajouter</button></div>
+      </div>
+      <h3>Rewrites actifs (${(rules.rewrites || []).length})</h3>
+      <ul class="rules">${(rules.rewrites || []).map((r) => `<li><span class="pattern mono">${esc(r.domain)} → ${esc(r.type)} ${esc(r.value)}</span><button class="btn danger small" data-rwdel="${esc(r.id)}">Supprimer</button></li>`).join('') || '<li class="muted">Aucun</li>'}</ul>
+    </div>
+    <div class="panel">
+      <h2>Listes de filtrage</h2>
     <div class="panel">
       <h2>Listes de filtrage</h2>
       <table><tr><th>Nom</th><th>Domaines</th><th>Mise à jour</th><th>État</th></tr>
@@ -220,6 +242,25 @@ async function viewFilters(el) {
       <h3>Autorisations personnalisées (${rules.allowed.length})</h3>
       <ul class="rules">${rules.allowed.map((r) => ruleRow(r)).join('') || '<li class="muted">Aucune</li>'}</ul>
     </div>`;
+  document.getElementById('save-services').addEventListener('click', async () => {
+    const services = [...el.querySelectorAll('.svc:checked')].map((c) => c.dataset.svc);
+    try {
+      await api('/api/settings', { method: 'PUT', body: { dns: { blockedServices: services } } });
+      document.getElementById('svc-msg').textContent = 'Enregistré ✔';
+    } catch (err) { alert(err.message); }
+  });
+  document.getElementById('add-rw').addEventListener('click', async () => {
+    const domain = document.getElementById('rw-domain').value.trim();
+    const value = document.getElementById('rw-value').value.trim();
+    const type = document.getElementById('rw-type').value;
+    if (!domain || !value) return;
+    try { await api('/api/rewrites', { method: 'POST', body: { domain, type, value } }); await renderTab(); }
+    catch (err) { alert(err.message); }
+  });
+  el.querySelectorAll('[data-rwdel]').forEach((b) => b.addEventListener('click', async () => {
+    try { await api(`/api/rewrites/${b.dataset.rwdel}`, { method: 'DELETE' }); await renderTab(); }
+    catch (err) { alert(err.message); }
+  }));
   document.getElementById('update-lists').addEventListener('click', async (e) => {
     e.target.disabled = true;
     document.getElementById('update-msg').textContent = 'Téléchargement…';

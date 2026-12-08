@@ -128,6 +128,24 @@ sudo systemctl enable --now arianguard
 Le service tourne avec un durcissement systemd (`ProtectSystem=strict`,
 `NoNewPrivileges`, capacité limitée à `CAP_NET_BIND_SERVICE` pour le port 53).
 
+## 📊 Comparaison avec AdGuard Home (analyse du code : AdguardTeam/AdGuardHome)
+
+AdGuard Home (Go, dnsproxy + urlfilter) reste plus riche sur certains points. Arianguard v1.1.0 intègre les plus utiles :
+
+| Fonctionnalité | AdGuard Home | Arianguard v1.1.0 |
+|---|---|---|
+| Filtrage DNS + listes | ✅ | ✅ |
+| Cache TTL + **serve-stale** (réponse servie même expirée si l'amont est down) | ✅ | ✅ **ajouté** |
+| **DNS rewrites** (réponses A/AAAA/CNAME/TXT fixes, ex. `nas.local → 192.168.1.20`) | ✅ | ✅ **ajouté** |
+| **Services bloqués prédéfinis** (YouTube, TikTok, Netflix, réseaux sociaux…) globaux ou par client | ✅ | ✅ **ajouté** |
+| Réponse de blocage avec **IP personnalisée** | ✅ | ✅ **ajouté** (`dns.blockIp`) |
+| Upstream trié par **latence** | ✅ | ✅ **ajouté** |
+| Règles par client | ✅ + noms rDNS/DHCP/WHOIS | ✅ par IP (noms rDNS en backlog) |
+| DoH / DoT / DoQ amont | ✅ | ⏳ backlog (DoH faisable en Node natif) |
+| Serveur DHCP intégré | ✅ | ⏳ backlog |
+| DNSSEC | ✅ optionnel | ⏳ backlog |
+| Zéro dépendance, auditable, .exe/app Windows prêts | ❌ (binaire Go) | ✅ |
+
 ## Tests & performance
 
 ```bash

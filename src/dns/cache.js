@@ -23,11 +23,21 @@ export class DnsCache {
     const entry = this.map.get(key);
     if (!entry) { this.misses++; return null; }
     if (entry.expiresAt <= Date.now()) {
-      this.map.delete(key);
+      // Entrée expirée : pas un hit, mais on la CONSERVE pour le serve-stale
+      // (elle sera écrasée par put() ou évincée par le FIFO).
       this.misses++;
       return null;
     }
     this.hits++;
+    return entry.response;
+  }
+
+  /** Cache "optimiste" (serve-stale) : retourne une entrée même expirée,
+   *  pour servir une dernière réponse si tous les upstreams sont down. */
+  getStale(key) {
+    const entry = this.map.get(key);
+    if (!entry) return null;
+    this.staleServed = (this.staleServed || 0) + 1;
     return entry.response;
   }
 

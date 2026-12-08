@@ -1,7 +1,19 @@
 // Relais vers les résolveurs amont (UDP), avec timeout et bascule sur le
 // upstream suivant en cas d'échec.
 import dgram from 'node:dgram';
+import tls from 'node:tls';
 import { parseQuery, randomizeNameCase, RCODE, buildResponse, DnsError } from './codec.js';
+
+// Formats d'upstream supportés :
+//   - "1.1.1.1"              → UDP classique port 53
+//   - "https://.../dns-query" → DNS-over-HTTPS (RFC 8484)
+//   - "tls://1.1.1.1" ou "1.1.1.1:853" → DNS-over-TLS (RFC 7858)
+function upstreamKind(u) {
+  if (/^https?:\/\//i.test(u)) return 'doh'; // http:// accepté aussi (proxy local / tests)
+  if (/^tls:\/\//i.test(u)) return 'dot';
+  if (/:\d+$/.test(u)) return 'dot';
+  return 'udp';
+}
 
 export class UpstreamResolver {
   constructor(upstreams, timeoutMs = 3000, logger = console) {
@@ -48,6 +60,26 @@ export class UpstreamResolver {
   }
 
   _queryUpstream(upstream, query, outgoing) {
+    switch (upstreamKind(upstream)) {
+      case 'doh': return this._queryDoH(upstream, query, outgoing);
+      case 'dot': return this._queryDoT(upstream, query, outgoing);
+      default: return this._queryUdp(upstream, query, outgoing);
+    }
+  }
+
+  /** Valide la réponse (ID + question 0x20 identique octet par octet). */
+  _validate(msg, query, outgoing) {
+    if (msg.length < 2 || msg.readUInt16BE(0) !== query.id) {
+      throw new Error('ID de réponse invalide');
+    }
+    const qLen = query.questionEnd;
+    if (msg.length < qLen || !msg.subarray(12, qLen).equals(outgoing.subarray(12, qLen))) {
+      throw new Error('réponse 0x20 non conforme (cache poisoning suspect)');
+    }
+    return msg;
+  }
+
+  _queryUdp(upstream, query, outgoing) {
     return new Promise((resolve, reject) => {
       const sock = dgram.createSocket('udp4');
       const timer = setTimeout(() => {
@@ -63,16 +95,7 @@ export class UpstreamResolver {
         clearTimeout(timer);
         sock.close();
         if (rinfo.port !== 53) return reject(new Error('réponse inattendue'));
-        // Validation 0x20 : ID identique + question identique octet par octet
-        // (y compris la casse), sinon la réponse est rejetée (usurpation possible).
-        if (msg.length < 2 || msg.readUInt16BE(0) !== query.id) {
-          return reject(new Error('ID de réponse invalide'));
-        }
-        const qLen = query.questionEnd;
-        if (msg.length < qLen || !msg.subarray(12, qLen).equals(outgoing.subarray(12, qLen))) {
-          return reject(new Error('réponse 0x20 non conforme (cache poisoning suspect)'));
-        }
-        resolve(msg);
+        try { resolve(this._validate(msg, query, outgoing)); } catch (e) { reject(e); }
       });
       sock.send(outgoing, 53, upstream, (err) => {
         if (err) {
@@ -81,6 +104,56 @@ export class UpstreamResolver {
           reject(err);
         }
       });
+    });
+  }
+
+  /** DNS-over-HTTPS (RFC 8484) : POST binaire application/dns-message. */
+  async _queryDoH(url, query, outgoing) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/dns-message',
+          'accept': 'application/dns-message',
+          'user-agent': 'arianguard/1.0',
+        },
+        body: outgoing,
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(`DoH HTTP ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      return this._validate(buf, query, outgoing);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** DNS-over-TLS (RFC 7858) : requête préfixée de sa longueur sur 2 octets. */
+  _queryDoT(upstream, query, outgoing) {
+    const m = upstream.match(/^(?:tls:\/\/)?([^:]+)(?::(\d+))?$/);
+    const host = m[1];
+    const port = Number(m[2] || 853);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { sock.destroy(); reject(new Error('timeout')); }, this.timeoutMs);
+      const sock = tls.connect({ host, port, servername: host, rejectUnauthorized: true }, () => {
+        const framed = Buffer.alloc(2 + outgoing.length);
+        framed.writeUInt16BE(outgoing.length, 0);
+        outgoing.copy(framed, 2);
+        sock.write(framed);
+      });
+      let buf = Buffer.alloc(0);
+      sock.on('data', (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        if (buf.length < 2) return;
+        const len = buf.readUInt16BE(0);
+        if (buf.length < 2 + len) return;
+        clearTimeout(timer);
+        sock.end();
+        try { resolve(this._validate(buf.subarray(2, 2 + len), query, outgoing)); } catch (e) { reject(e); }
+      });
+      sock.once('error', (err) => { clearTimeout(timer); reject(err); });
     });
   }
 

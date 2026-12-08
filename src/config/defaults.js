@@ -5,7 +5,8 @@ export default {
   dns: {
     port: 53,
     bind: '0.0.0.0',
-    upstreams: ['1.1.1.1', '8.8.8.8', '9.9.9.9'],
+    upstreams: ['https://cloudflare-dns.com/dns-query', 'https://dns.quad9.net/dns-query', '1.1.1.1'],
+    // Formats acceptés : IP (UDP 53), https://…/dns-query (DoH), tls://IP ou IP:853 (DoT)
     upstreamTimeoutMs: 3000,
     blockResponse: 'nxdomain',
     filteringEnabled: true,

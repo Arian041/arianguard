@@ -93,11 +93,19 @@ Copiez `config/default.json` en `config/config.json` et adaptez :
 
 ```json
 {
-  "dns": { "port": 53, "upstreams": ["1.1.1.1", "8.8.8.8"], "blockResponse": "nxdomain", "safeSearch": true },
+  "dns": {
+    "port": 53,
+    "upstreams": ["https://cloudflare-dns.com/dns-query", "1.1.1.1"],
+    "blockResponse": "nxdomain",
+    "safeSearch": true
+  },
   "web": { "port": 3000, "bind": "127.0.0.1", "tls": { "enabled": true, "cert": "data/certs/arianguard.crt", "key": "data/certs/arianguard.key" } },
   "lists": { "updateIntervalHours": 24, "sources": [ { "name": "…", "url": "…", "enabled": true } ] }
 }
 ```
+
+Formats d'upstream acceptés : `1.1.1.1` (UDP 53), `https://…/dns-query` (**DoH**, chiffré),
+`tls://9.9.9.9` ou `9.9.9.9:853` (**DoT**, chiffré). Par défaut : DoH Cloudflare + Quad9, repli UDP.
 
 Surcharge possible par variables d'environnement : `ARIANGUARD_CONFIG`,
 `ARIANGUARD_DNS_PORT`, `ARIANGUARD_WEB_PORT`, `ARIANGUARD_DATA_DIR`, `LOG_LEVEL`.
@@ -141,7 +149,8 @@ AdGuard Home (Go, dnsproxy + urlfilter) reste plus riche sur certains points. Ar
 | Réponse de blocage avec **IP personnalisée** | ✅ | ✅ **ajouté** (`dns.blockIp`) |
 | Upstream trié par **latence** | ✅ | ✅ **ajouté** |
 | Règles par client | ✅ + noms rDNS/DHCP/WHOIS | ✅ par IP (noms rDNS en backlog) |
-| DoH / DoT / DoQ amont | ✅ | ⏳ backlog (DoH faisable en Node natif) |
+| DoH / DoT amont chiffrés (RFC 8484 / 7858) | ✅ (DoQ aussi) | ✅ **ajouté v1.3.0** (DoQ en backlog) |
+| Upstream trié par latence + health check | ✅ | ✅ |
 | Serveur DHCP intégré | ✅ | ⏳ backlog |
 | DNSSEC | ✅ optionnel | ⏳ backlog |
 | Zéro dépendance, auditable, .exe/app Windows prêts | ❌ (binaire Go) | ✅ |

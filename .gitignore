@@ -14,3 +14,4 @@ config/bench.json
 *.log
 .payloads/
 app/release/
+release-assets/*.zip

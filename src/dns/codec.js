@@ -15,7 +15,8 @@ export class DnsError extends Error {
 /** Décode un nom DNS (avec pointeurs de compression) à partir de `buf` à `offset`.
  *  Retourne { name, offset } où offset pointe juste après le nom. */
 export function decodeName(buf, offset) {
-  const labels = [];
+  // Construction du nom en une passe, en minuscules, sans tableau intermédiaire
+  let name = '';
   let pos = offset;
   let jumped = false;
   let endOffset = offset;
@@ -38,10 +39,15 @@ export function decodeName(buf, offset) {
     }
     if ((len & 0xc0) !== 0) throw new DnsError(RCODE.FORMERR, 'Label invalide');
     if (pos + 1 + len > buf.length) throw new DnsError(RCODE.FORMERR, 'Label tronqué');
-    labels.push(buf.subarray(pos + 1, pos + 1 + len).toString('latin1'));
+    if (name) name += '.';
+    for (let i = 1; i <= len; i++) {
+      let c = buf[pos + i];
+      if (c >= 0x41 && c <= 0x5a) c += 0x20; // A-Z → a-z
+      name += String.fromCharCode(c);
+    }
     pos += 1 + len;
   }
-  return { name: labels.join('.').toLowerCase(), offset: endOffset };
+  return { name, offset: endOffset };
 }
 
 /** Encode un nom DNS en labels (sans compression). */

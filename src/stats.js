@@ -20,7 +20,9 @@ export class Stats {
     this.byClient = new Map();   // client -> { total, blocked }
     this.byDomain = new Map();   // domain -> { total, blocked }
     this.hourly = new Array(24).fill(0);
-    this.recent = [];            // ring buffer
+    this.recent = new Array(this.maxQueries); // vrai ring buffer O(1)
+    this.recentHead = 0;
+    this.recentSize = 0;
     this.startedAt = new Date().toISOString();
   }
 
@@ -35,8 +37,14 @@ export class Stats {
   record({ client, domain, qtype, action }) {
     this.total++;
     if (action === 'block') this.blocked++; else this.allowed++;
-    const hour = new Date().getHours();
-    this.hourly[hour]++;
+    // Date mise en cache par seconde : évite 2 allocations Date par requête
+    const now = Date.now();
+    if (now - this._lastTick >= 1000 || !this._ts) {
+      this._lastTick = now;
+      this._ts = new Date(now).toISOString();
+      this._hour = new Date(now).getHours();
+    }
+    this.hourly[this._hour]++;
 
     const anonClient = this.anonymize ? anonymizeIp(client) : client;
     const c = this.byClient.get(anonClient) || { total: 0, blocked: 0 };
@@ -52,8 +60,10 @@ export class Stats {
         this.byDomain.set(domain, d);
       }
 
-      this.recent.push({ ts: new Date().toISOString(), client: anonClient, domain, qtype, action });
-      if (this.recent.length > this.maxQueries) this.recent.splice(0, this.recent.length - this.maxQueries);
+      // Ring buffer O(1) : pas de splice, pas de décalage de tableau
+      this.recent[this.recentHead] = { ts: this._ts, client: anonClient, domain, qtype, action };
+      this.recentHead = (this.recentHead + 1) % this.maxQueries;
+      if (this.recentSize < this.maxQueries) this.recentSize++;
     }
   }
 
@@ -73,12 +83,18 @@ export class Stats {
   }
 
   recentQueries(limit = 100, filter = null) {
-    let items = this.recent;
-    if (filter) {
-      const f = filter.toLowerCase();
-      items = items.filter((q) => q.domain.includes(f) || q.client.includes(f) || q.action.includes(f));
+    const out = [];
+    // Parcourt du plus récent au plus ancien, sans copier tout le buffer
+    for (let i = 0; i < this.recentSize && out.length < limit; i++) {
+      const q = this.recent[(this.recentHead - 1 - i + this.maxQueries) % this.maxQueries];
+      if (!q) continue;
+      if (filter) {
+        const f = filter.toLowerCase();
+        if (!q.domain.includes(f) && !q.client.includes(f) && !q.action.includes(f)) continue;
+      }
+      out.push(q);
     }
-    return items.slice(-limit).reverse();
+    return out;
   }
 
   topDomains(limit = 10) {

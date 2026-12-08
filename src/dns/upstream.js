@@ -13,10 +13,10 @@ export class UpstreamResolver {
 
   /** Transfère la requête vers l'amont avec randomisation 0x20 du QNAME
    *  (anti cache poisoning) et valide strictement la réponse reçue. */
-  async resolve(rawQuery) {
+  async resolve(rawQuery, parsed = null) {
     let query;
     try {
-      query = parseQuery(rawQuery);
+      query = parsed || parseQuery(rawQuery);
     } catch (err) {
       if (err instanceof DnsError) return buildResponseSafe(rawQuery, err.rcode);
       throw err;

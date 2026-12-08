@@ -99,6 +99,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
     maxTtlSec: config.dns.cacheMaxTtlSec,
   });
 
+  let dnsServerRef = null; // renseigné après création du serveur DNS
   function refreshFilters() {
     const lists = listManager.collect();
     engine.setLists(lists);
@@ -107,6 +108,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
     engine.setClients(d.clients || []);
     engine.setRewrites(d.customRewrites || []);
     engine.setBlockedServices(config.dns.blockedServices || []);
+    dnsServerRef?.clearBlockCache?.();
     logger.info('Filtres rechargés', engine.counts());
   }
 
@@ -126,6 +128,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
     cache,
     rateLimitPerSec: config.dns.rateLimitPerSec,
   });
+  dnsServerRef = dnsServer;
 
   // --- Web ---
   const auth = new AuthService({

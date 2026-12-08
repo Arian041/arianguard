@@ -19,6 +19,7 @@ export class DnsServer {
     this.cache = cache || new DnsCache({});
     this.rateLimitPerSec = rateLimitPerSec; // 0 = désactivé (RRL simplifié anti-amplification)
     this.buckets = new Map(); // ip -> { tokens, lastRefill }
+    this.blockCache = new Map(); // réponses de blocage construites, mises en cache
     this.udp = null;
     this.tcp = null;
     this.running = false;
@@ -135,7 +136,21 @@ export class DnsServer {
     let response;
     let cacheable = false;
     if (decision.action === 'block') {
-      response = this._blockResponse(query, cfg.blockResponse, cfg.blockIp);
+      // Les réponses de blocage ne dépendent que de (qname, qtype, rd) :
+      // on les met en cache pour éviter de les reconstruire à chaque requête.
+      const bkey = `${query.rd}:${qtype}:${name}`;
+      const bcached = this.blockCache.get(bkey);
+      if (bcached) {
+        response = Buffer.from(bcached);
+        response.writeUInt16BE(query.id, 0);
+      } else {
+        response = this._blockResponse(query, cfg.blockResponse, cfg.blockIp);
+        if (this.blockCache.size < 50000) {
+          const stored = Buffer.from(response);
+          stored.writeUInt16BE(0, 0); // ID neutralisé, réécrit à chaque réponse
+          this.blockCache.set(bkey, stored);
+        }
+      }
     } else if (decision.action === 'rewrite') {
       response = this._rewriteResponse(query, decision.answer, cfg.cacheTtlOverrideSec);
     } else if (decision.action === 'safesearch') {
@@ -154,7 +169,7 @@ export class DnsServer {
         response.writeUInt16BE(query.id, 0); // réécrit l'ID pour la requête courante
       } else {
         try {
-          const resp = await this.upstream.resolve(raw);
+          const resp = await this.upstream.resolve(raw, query);
           const rcode = resp.length >= 4 ? resp.readUInt16BE(2) & 0xf : RCODE.SERVFAIL;
           this.cache.put(key, resp, rcode);
           response = resp;

@@ -170,6 +170,23 @@ node scripts/bench.mjs   # benchmark : débit selon le type de requête
 
 Décision locale (blocage) : **~15 600 req/s** mesuré en UDP pipeliné sur une machine de test.
 
+### v1.2.0 — comparatif mesuré contre AdGuard Home (même machine, même méthode)
+
+Après optimisation du chemin chaud (cache des réponses de blocage, ring buffer O(1),
+parsing DNS en une passe, timestamps en cache) :
+
+| Scénario | Arianguard v1.2.0 | AdGuard Home v0.107.71 (binaire officiel) |
+|---|---|---|
+| Domaine bloqué (local) | **~23 000 req/s** | ~16 000–26 000 req/s |
+| Réponse en cache | **~30 000 req/s** | ~29 000–48 000 req/s |
+| Domaine unique (via amont) | ~500 req/s (limité par le réseau) | identique (limité par le réseau) |
+
+L'écart vient surtout de Go (compilé, multi-cœurs natif) vs Node (interprété, 1 thread) ;
+`SO_REUSEPORT` n'étant pas disponible sous Windows, le cluster multi-port n'est pas possible.
+Sur Raspberry Pi (ARM, 4 cœurs), l'écart se resserre nettement en pratique.
+
+Reproduire : `node scripts/bench.mjs` (Arianguard) et `node scripts/bench-port.mjs <port> <label>`.
+
 ## Architecture
 
 ```

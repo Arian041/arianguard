@@ -18,6 +18,15 @@ export default {
     rateLimitPerSec: 100,
     blockIp: '0.0.0.0',
     blockedServices: [],
+    resolveClientNames: false,
+    dhcp: {
+      enabled: false,
+      rangeStart: '192.168.1.100',
+      rangeEnd: '192.168.1.250',
+      gateway: '192.168.1.1',
+      netmask: '255.255.255.0',
+      leaseSeconds: 86400,
+    },
   },
   web: {
     port: 3000,

@@ -17,6 +17,7 @@ import { Stats } from './stats.js';
 import { Store } from './store.js';
 import { AuthService } from './auth.js';
 import { createWebServer } from './web/server.js';
+import { DhcpServer } from './dhcp/server.js';
 
 export const VERSION = '1.0.0';
 
@@ -143,6 +144,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
   const ctx = {
     config, logger, auth, stats, engine, listManager, store, upstream, cache,
     version: VERSION,
+    get dnsServer() { return dnsServerRef; },
     publicDir: path.join(root, 'src/web/public'),
     Response: null, // injecté ci-dessous
     isSecure: false,
@@ -168,6 +170,7 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
           dnsServer.rateLimitPerSec = config.dns.rateLimitPerSec;
         }
         if (patch.dns.blockIp) config.dns.blockIp = String(patch.dns.blockIp);
+        if (patch.dns.resolveClientNames !== undefined) config.dns.resolveClientNames = !!patch.dns.resolveClientNames;
         if (Array.isArray(patch.dns.blockedServices)) {
           config.dns.blockedServices = patch.dns.blockedServices;
           engine.setBlockedServices(config.dns.blockedServices);
@@ -206,6 +209,18 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
   const web = createWebServer(ctx);
   await web.start();
 
+  // --- DHCP (optionnel) : le serveur distribue les IP et annonce son propre DNS ---
+  let dhcpServer = null;
+  if (config.dns.dhcp?.enabled) {
+    dhcpServer = new DhcpServer({
+      ...config.dns.dhcp,
+      leasesFile: path.join(config.dataDir, 'dhcp-leases.json'),
+      logger,
+    });
+    await dhcpServer.start();
+  }
+  ctx.dhcpServer = dhcpServer;
+
   // Mise à jour des listes : maintenant (si absentes) puis périodiquement
   if (listManager.status().every((s) => !s.updatedAt)) {
     logger.info('Première mise à jour des listes…');
@@ -226,9 +241,10 @@ export async function startArianguard({ root = detectRoot(), config: configOverr
     clearInterval(updateTimer);
     store.saveNow();
     await dnsServer.stop();
+    await dhcpServer?.stop();
     await web.stop();
     logger.info('Arianguard arrêté proprement');
   }
 
-  return { config, logger, dnsServer, web, cache, stats, engine, listManager, store, stop };
+  return { config, logger, dnsServer, web, cache, stats, engine, listManager, store, dhcpServer, stop };
 }

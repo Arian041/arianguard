@@ -2,7 +2,7 @@
 // journalise les requêtes et relaie le reste vers l'amont.
 import dgram from 'node:dgram';
 import net from 'node:net';
-import { parseQuery, buildResponse, RCODE, QTYPE, aRecord, aaaaRecord, cnameRecord, DnsError } from './codec.js';
+import { parseQuery, buildResponse, decodeName, RCODE, QTYPE, aRecord, aaaaRecord, cnameRecord, DnsError } from './codec.js';
 import { DnsCache } from './cache.js';
 
 const QTYPE_ANY = 255;
@@ -20,9 +20,39 @@ export class DnsServer {
     this.rateLimitPerSec = rateLimitPerSec; // 0 = désactivé (RRL simplifié anti-amplification)
     this.buckets = new Map(); // ip -> { tokens, lastRefill }
     this.blockCache = new Map(); // réponses de blocage construites, mises en cache
+    this.rdns = new Map(); // ip -> { name, ts } : noms de clients via rDNS (optionnel)
     this.udp = null;
     this.tcp = null;
     this.running = false;
+  }
+
+  /** Résout le nom rDNS d'un client (PTR in-addr.arpa), en arrière-plan. */
+  _resolveRdns(ip) {
+    if (!/^(\d+\.){3}\d+$/.test(ip)) return;
+    if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+      const ptr = ip.split('.').reverse().join('.') + '.in-addr.arpa';
+      const buf = Buffer.alloc(512);
+      buf.writeUInt16BE(0, 0);
+      buf.writeUInt16BE(0x0100, 2);
+      buf.writeUInt16BE(1, 4);
+      let pos = 12;
+      for (const label of ptr.split('.')) { buf[pos++] = label.length; buf.write(label, pos, 'latin1'); pos += label.length; }
+      buf[pos++] = 0;
+      buf.writeUInt16BE(12, pos); // PTR
+      buf.writeUInt16BE(1, pos + 2);
+      this.upstream.resolve(buf.subarray(0, pos + 4)).then((resp) => {
+        try {
+          // Saute l'en-tête + la question, lit le nom de la 1re réponse
+          const qd = resp.readUInt16BE(4), an = resp.readUInt16BE(6);
+          let p = 12;
+          for (let i = 0; i < qd; i++) p = decodeName(resp, p).offset + 4;
+          if (an > 0) {
+            const { name } = decodeName(resp, p);
+            this.rdns.set(ip, { name, ts: Date.now() });
+          }
+        } catch { /* ignore */ }
+      }).catch(() => {});
+    }
   }
 
   /** Token bucket par client IP : limite le débit de réponses (anti-amplification). */
@@ -189,7 +219,14 @@ export class DnsServer {
       }
     }
 
-    this.stats.record({ client: clientIp, domain: name, qtype: query.question.qtypeName, action: decision.action, reason: decision.reason || null, cached: !cacheable && decision.action === 'allow' && qtype !== QTYPE_ANY });
+    // Nom rDNS du client si activé (optionnel, en cache 10 min)
+    let clientLabel = clientIp;
+    if (cfg.resolveClientNames) {
+      const cached = this.rdns.get(clientIp);
+      if (cached && Date.now() - cached.ts < 600000) clientLabel = cached.name;
+      else if (!cached) this._resolveRdns(clientIp);
+    }
+    this.stats.record({ client: clientLabel, domain: name, qtype: query.question.qtypeName, action: decision.action, reason: decision.reason || null, cached: !cacheable && decision.action === 'allow' && qtype !== QTYPE_ANY });
     reply(response);
   }
 

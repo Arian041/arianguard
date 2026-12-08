@@ -60,6 +60,8 @@ export function buildApi(router, ctx) {
       const { SERVICES } = await import('../filter/services.js');
       return new ctx.Response().json({ services: Object.keys(SERVICES) });
     }],
+    ['GET', '/api/dhcp', async () => new ctx.Response().json(ctx.dhcpServer ? ctx.dhcpServer.status() : { enabled: false })],
+    ['GET', '/api/rdns', async () => new ctx.Response().json({ enabled: !!config.dns.resolveClientNames, cache: Object.fromEntries(ctx.dnsServer?.rdns || new Map()) })], 
     ['GET', '/api/settings', async () => new ctx.Response().json(publicSettings(config, store))],
     ['GET', '/api/status', async () => new ctx.Response().json({
       version: ctx.version,

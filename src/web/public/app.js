@@ -322,8 +322,16 @@ async function viewClients(el) {
 }
 
 async function viewSettings(el) {
-  const [s, status] = await Promise.all([api('/api/settings'), api('/api/status')]);
+  const [s, status, dhcp] = await Promise.all([api('/api/settings'), api('/api/status'), api('/api/dhcp').catch(() => ({ enabled: false }))]);
   el.innerHTML = `
+    <div class="panel">
+      <h2>Serveur DHCP (optionnel)</h2>
+      ${dhcp.enabled ? `<p>✅ Actif — Arianguard distribue les IP (<span class="mono">${esc(dhcp.range)}</span>) et annonce son DNS (<span class="mono">${esc(dhcp.dns?.[0] || '')}</span>). Baux actifs : ${dhcp.leases.length}</p>
+      <table><tr><th>MAC</th><th>IP</th><th>Nom</th><th>Expiration</th></tr>
+      ${dhcp.leases.map((l) => `<tr><td class="mono">${esc(l.mac)}</td><td class="mono">${esc(l.ip)}</td><td>${esc(l.hostname || '—')}</td><td class="muted">${esc(new Date(l.expiresAt).toLocaleString('fr-FR'))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun bail</td></tr>'}</table>
+      <p class="muted" style="margin-top:.5rem">À activer dans config.json → dns.dhcp.enabled=true (redémarrage requis).</p>`
+      : '<p class="muted">Inactif. Pour que le Pi distribue lui-même les IP + son DNS : <code>"dhcp": {"enabled": true, ...}</code> dans config.json, puis redémarrer. Plus besoin de toucher la box !</p>'}
+    </div>
     <div class="panel">
       <h2>Filtrage DNS</h2>
       <label class="toggle"><input type="checkbox" id="s-enabled" ${s.dns.filteringEnabled ? 'checked' : ''}> Activer le filtrage</label>

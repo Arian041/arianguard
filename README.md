@@ -148,11 +148,13 @@ AdGuard Home (Go, dnsproxy + urlfilter) reste plus riche sur certains points. Ar
 | **Services bloqués prédéfinis** (YouTube, TikTok, Netflix, réseaux sociaux…) globaux ou par client | ✅ | ✅ **ajouté** |
 | Réponse de blocage avec **IP personnalisée** | ✅ | ✅ **ajouté** (`dns.blockIp`) |
 | Upstream trié par **latence** | ✅ | ✅ **ajouté** |
-| Règles par client | ✅ + noms rDNS/DHCP/WHOIS | ✅ par IP (noms rDNS en backlog) |
+| Règles par client | ✅ + noms rDNS/DHCP/WHOIS | ✅ par IP + noms rDNS (v1.4.0) |
 | DoH / DoT amont chiffrés (RFC 8484 / 7858) | ✅ (DoQ aussi) | ✅ **ajouté v1.3.0** (DoQ en backlog) |
 | Upstream trié par latence + health check | ✅ | ✅ |
-| Serveur DHCP intégré | ✅ | ⏳ backlog |
-| DNSSEC | ✅ optionnel | ⏳ backlog |
+| **Serveur DHCP intégré** (distribue IP + DNS lui-même, plus besoin de toucher la box) | ✅ | ✅ **ajouté v1.4.0** |
+| Noms de clients via **rDNS** (PTR) dans les stats | ✅ | ✅ **ajouté v1.4.0** (`dns.resolveClientNames`) |
+| DNSSEC (validation signatures) | ✅ optionnel | ⏳ non faisable proprement en Node natif (crypto OK mais chaîne de confiance lourde) |
+| DoQ (QUIC) amont | ✅ | ⏳ pas de QUIC dans la stdlib Node |
 | Zéro dépendance, auditable, .exe/app Windows prêts | ❌ (binaire Go) | ✅ |
 
 ## Tests & performance
